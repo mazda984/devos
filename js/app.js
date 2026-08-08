@@ -3,6 +3,14 @@
    Pencere yönetimi, saat, ve uygulamalar (Notepad / Calc / Files)
    =========================================================== */
 
+/* ---------- Boot screen ---------- */
+window.addEventListener('load',()=>{
+  setTimeout(()=>{
+    const boot=document.getElementById('boot-screen');
+    if(boot) boot.classList.add('hidden');
+  },2200);
+});
+
 /* ---------- Clock & uptime ---------- */
 const timeEl=document.getElementById('time');
 const dateEl=document.getElementById('date');
@@ -198,16 +206,55 @@ function openNotepad(node){
       <label><input type="radio" name="np-location" value="desktop"> Ana Sayfa (Masaüstü)</label>
     </div>
     <textarea class="notepad-area" placeholder="Yazmaya başlayın...">${startContent}</textarea>
+    <div class="np-preview-wrap">
+      <div class="np-preview-bar"><span>👁️ Canlı Önizleme</span></div>
+      <iframe class="np-preview-frame"></iframe>
+    </div>
   `;
-  const win=createWindow('notepad-'+(node?node.id:'new'),'Not Defteri',body,480,380);
+  const win=createWindow('notepad-'+(node?node.id:'new'),'Not Defteri',body,520,420);
 
   const typeSelect=win.querySelector('.np-type');
+  const toolbar=win.querySelector('.notepad-toolbar');
+  const textarea=win.querySelector('.notepad-area');
+  const previewWrap=win.querySelector('.np-preview-wrap');
+  const previewFrame=win.querySelector('.np-preview-frame');
+  let previewing=false;
+
+  function ensurePreviewBtn(){
+    let btn=win.querySelector('.np-preview-btn');
+    if(typeSelect.value==='html' && !btn){
+      btn=document.createElement('div');
+      btn.className='btn np-preview-btn';
+      btn.textContent='Önizle';
+      toolbar.insertBefore(btn, win.querySelector('.np-save'));
+      btn.addEventListener('click',()=>{
+        previewing=!previewing;
+        if(previewing){
+          previewFrame.srcdoc=textarea.value;
+          textarea.style.display='none';
+          previewWrap.style.display='flex';
+          btn.textContent='Düzenle';
+        } else {
+          textarea.style.display='block';
+          previewWrap.style.display='none';
+          btn.textContent='Önizle';
+        }
+      });
+    } else if(typeSelect.value!=='html' && btn){
+      btn.remove();
+      previewing=false;
+      textarea.style.display='block';
+      previewWrap.style.display='none';
+    }
+  }
+  typeSelect.addEventListener('change',ensurePreviewBtn);
+  ensurePreviewBtn();
 
   win.querySelector('.np-save').addEventListener('click',()=>{
     let name=win.querySelector('.np-name').value.trim()||'isimsiz';
     const ext=win.querySelector('.np-type').value;
     name=name.replace(/\.(txt|html)$/,'')+'.'+ext;
-    const content=win.querySelector('.notepad-area').value;
+    const content=textarea.value;
 
     if(node){
       node.name=name; node.ext=ext; node.content=content;
@@ -218,6 +265,7 @@ function openNotepad(node){
       const locRow=win.querySelector('.np-loc');
       if(locRow) locRow.style.display='none';
     }
+    if(previewing) previewFrame.srcdoc=content;
     renderFiles();
     renderDesktopIcons();
     flashSave(win.querySelector('.np-save'));
@@ -463,12 +511,112 @@ function openDevdex(){
   createWindow('devdex','Devdex',body,760,560);
 }
 
+/* ---------- Background / Wallpaper app ---------- */
+const PRESET_WALLPAPERS=[
+  'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=1600&q=80',
+  'https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=1600&q=80',
+  'https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05?w=1600&q=80',
+  'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=1600&q=80'
+];
+
+function applyWallpaper(url){
+  const wp=document.getElementById('wallpaper');
+  if(!url){
+    wp.classList.remove('active');
+    wp.style.backgroundImage='';
+    return;
+  }
+  wp.style.backgroundImage=`url("${url}")`;
+  wp.classList.add('active');
+}
+
+function openBackground(){
+  const body=document.createElement('div');
+  body.className='bg-panel';
+  body.innerHTML=`
+    <div class="bg-row">
+      <input type="text" class="bg-url" placeholder="Görsel URL yapıştırın (https://...)">
+      <div class="btn bg-apply">Uygula</div>
+    </div>
+    <div class="bg-hint">Herhangi bir görsel bağlantısını arkaplan olarak ayarlayabilirsiniz.</div>
+    <div class="bg-preview">Önizleme burada görünecek</div>
+    <div class="bg-hint">Hazır arkaplanlar:</div>
+    <div class="bg-swatches"></div>
+    <div class="bg-actions">
+      <div class="btn bg-reset">Varsayılana Dön</div>
+    </div>
+  `;
+  const win=createWindow('background','Arkaplan',body,420,420);
+
+  const urlInput=win.querySelector('.bg-url');
+  const preview=win.querySelector('.bg-preview');
+  const swatchWrap=win.querySelector('.bg-swatches');
+
+  function setPreview(url){
+    if(url){
+      preview.style.backgroundImage=`url("${url}")`;
+      preview.textContent='';
+    } else {
+      preview.style.backgroundImage='';
+      preview.textContent='Önizleme burada görünecek';
+    }
+  }
+
+  const currentWp=document.getElementById('wallpaper');
+  if(currentWp.classList.contains('active')){
+    const m=currentWp.style.backgroundImage.match(/url\("(.+)"\)/);
+    if(m){ urlInput.value=m[1]; setPreview(m[1]); }
+  }
+
+  PRESET_WALLPAPERS.forEach(url=>{
+    const sw=document.createElement('div');
+    sw.className='bg-swatch';
+    sw.style.backgroundImage=`url("${url}")`;
+    sw.addEventListener('click',()=>{
+      urlInput.value=url;
+      setPreview(url);
+      applyWallpaper(url);
+    });
+    swatchWrap.appendChild(sw);
+  });
+
+  win.querySelector('.bg-apply').addEventListener('click',()=>{
+    const url=urlInput.value.trim();
+    if(!url) return;
+    setPreview(url);
+    applyWallpaper(url);
+  });
+
+  win.querySelector('.bg-reset').addEventListener('click',()=>{
+    urlInput.value='';
+    setPreview('');
+    applyWallpaper('');
+  });
+}
+
+/* ---------- Browser app (DuckDuckGo) ---------- */
+const BROWSER_URL='https://duckduckgo.com/';
+function openBrowser(){
+  const body=document.createElement('div');
+  body.className='devdex-wrap';
+  body.innerHTML=`
+    <div class="devdex-bar">
+      <span>🔎</span>
+      <span class="devdex-url">${BROWSER_URL}</span>
+    </div>
+    <iframe class="devdex-frame" src="${BROWSER_URL}"></iframe>
+  `;
+  createWindow('browser','Tarayıcı',body,780,580);
+}
+
 /* ---------- Launchers ---------- */
 function launch(app){
   if(app==='notepad') openNotepad();
   else if(app==='calc') openCalc();
   else if(app==='files') openFiles();
   else if(app==='devdex') openDevdex();
+  else if(app==='background') openBackground();
+  else if(app==='browser') openBrowser();
 }
 document.querySelectorAll('[data-app]').forEach(el=>{
   el.addEventListener('click',()=>launch(el.dataset.app));

@@ -35,6 +35,16 @@ html,body{
 
 /* ---------- Ambient background: soft bokeh bubbles ---------- */
 #bg-fx{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0;}
+
+/* Custom wallpaper layer (behind bubbles, above base gradient) */
+#wallpaper{
+  position:fixed;inset:0;z-index:-1;
+  background-size:cover;background-position:center;background-repeat:no-repeat;
+  transition:opacity .5s ease;
+  opacity:0;
+}
+#wallpaper.active{opacity:1;}
+
 .bubble{
   position:absolute;border-radius:50%;
   background:radial-gradient(circle at 32% 28%, rgba(255,255,255,0.95), rgba(255,255,255,0.08) 55%, transparent 70%);
@@ -268,6 +278,19 @@ textarea.notepad-area{
   font-family:"Segoe UI",sans-serif;
 }
 
+.np-preview-wrap{
+  display:none;flex-direction:column;gap:6px;
+  width:100%;height:calc(100% - 48px);
+}
+.np-preview-bar{
+  font-size:11px;color:var(--aqua-deep);font-weight:700;
+}
+.np-preview-frame{
+  flex:1;width:100%;border:1px solid rgba(180,220,230,0.9);
+  border-radius:10px;background:#fff;
+  box-shadow:inset 0 2px 6px rgba(20,80,95,0.08);
+}
+
 /* ---------- Calculator ---------- */
 .calc{width:100%;}
 .calc-screen{
@@ -373,8 +396,8 @@ textarea.notepad-area{
 .icon{position:relative;}
 .icon:hover .fdel-desktop{opacity:1;}
 
-/* ---------- Devdex iframe ---------- */
-.win[data-app="devdex"] .win-body{padding:10px;}
+/* ---------- Devdex / Browser iframe ---------- */
+.win[data-app="devdex"] .win-body, .win[data-app="browser"] .win-body{padding:10px;}
 .devdex-wrap{width:100%;height:100%;display:flex;flex-direction:column;gap:8px;}
 .devdex-bar{
   display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-soft);
@@ -394,3 +417,81 @@ textarea.notepad-area{
 ::-webkit-scrollbar{width:10px;height:10px;}
 ::-webkit-scrollbar-thumb{background:rgba(120,180,195,0.5);border-radius:6px;}
 ::-webkit-scrollbar-track{background:transparent;}
+
+/* =========================================================
+   Boot screen
+   ========================================================= */
+#boot-screen{
+  position:fixed;inset:0;z-index:9999;
+  display:flex;align-items:center;justify-content:center;
+  background:
+    radial-gradient(ellipse at 30% 20%, #ffffff 0%, transparent 55%),
+    linear-gradient(180deg, #cdeef8 0%, #8fd3ec 45%, #eaf9f0 100%);
+  transition:opacity .6s ease, visibility .6s ease;
+}
+#boot-screen.hidden{opacity:0;visibility:hidden;pointer-events:none;}
+.boot-center{text-align:center;}
+.boot-logo{
+  font-family:var(--font-display);
+  font-weight:700;font-size:56px;
+  background:linear-gradient(180deg,#3fc4d8,#1a7f96);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  text-shadow:0 2px 0 rgba(255,255,255,0.6);
+  letter-spacing:.02em;
+  animation:boot-pulse 1.8s ease-in-out infinite;
+}
+@keyframes boot-pulse{
+  0%,100%{transform:scale(1);}
+  50%{transform:scale(1.035);}
+}
+.boot-sub{font-size:13px;color:var(--ink-soft);margin-top:6px;letter-spacing:.03em;}
+.boot-bar-track{
+  width:240px;height:8px;border-radius:6px;margin:28px auto 10px;
+  background:rgba(255,255,255,0.55);
+  border:1px solid rgba(255,255,255,0.8);
+  overflow:hidden;
+  box-shadow:inset 0 1px 3px rgba(20,80,95,0.15);
+}
+.boot-bar-fill{
+  height:100%;width:0%;border-radius:6px;
+  background:linear-gradient(90deg, var(--leaf-light), var(--aqua), var(--aqua-deep));
+  box-shadow:0 0 8px rgba(47,182,201,0.6);
+  animation:boot-fill 2.1s ease forwards;
+}
+@keyframes boot-fill{
+  0%{width:0%;}
+  60%{width:78%;}
+  100%{width:100%;}
+}
+.boot-status{font-size:11px;color:var(--ink-soft);}
+
+/* =========================================================
+   Background / Wallpaper panel
+   ========================================================= */
+.bg-panel{display:flex;flex-direction:column;gap:12px;height:100%;}
+.bg-row{display:flex;gap:8px;}
+.bg-row input[type=text]{
+  flex:1;background:rgba(255,255,255,0.8);
+  border:1px solid rgba(180,220,230,0.9);
+  color:var(--ink);padding:8px 10px;border-radius:8px;font-size:12.5px;
+  box-shadow:inset 0 1px 3px rgba(20,80,95,0.08);
+}
+.bg-preview{
+  flex:1;min-height:140px;border-radius:12px;
+  border:1px solid rgba(180,220,230,0.9);
+  background-size:cover;background-position:center;
+  background-color:rgba(255,255,255,0.4);
+  display:flex;align-items:center;justify-content:center;
+  color:var(--ink-soft);font-size:12px;text-align:center;
+  box-shadow:inset 0 2px 8px rgba(20,80,95,0.1);
+}
+.bg-hint{font-size:10.5px;color:var(--ink-soft);}
+.bg-swatches{display:flex;gap:8px;flex-wrap:wrap;}
+.bg-swatch{
+  width:52px;height:36px;border-radius:8px;cursor:pointer;
+  border:2px solid rgba(255,255,255,0.85);
+  background-size:cover;background-position:center;
+  box-shadow:0 2px 6px rgba(20,80,95,0.18);
+}
+.bg-swatch:hover{filter:brightness(1.06);}
+.bg-actions{display:flex;gap:8px;}
