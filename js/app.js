@@ -505,6 +505,7 @@ function openDevdex(){
     <div class="devdex-bar">
       <span>🌐</span>
       <span class="devdex-url">${DEVDEX_URL}</span>
+      <a class="br-newtab" href="${DEVDEX_URL}" target="_blank" rel="noopener">Yeni sekmede aç ↗</a>
     </div>
     <iframe class="devdex-frame" src="${DEVDEX_URL}"></iframe>
   `;
@@ -519,15 +520,22 @@ const PRESET_WALLPAPERS=[
   'https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=1600&q=80'
 ];
 
-function applyWallpaper(url){
+function applyWallpaper(url,onError){
   const wp=document.getElementById('wallpaper');
   if(!url){
     wp.classList.remove('active');
     wp.style.backgroundImage='';
     return;
   }
-  wp.style.backgroundImage=`url("${url}")`;
-  wp.classList.add('active');
+  const test=new Image();
+  test.onload=()=>{
+    wp.style.backgroundImage=`url("${url}")`;
+    wp.classList.add('active');
+  };
+  test.onerror=()=>{
+    if(onError) onError();
+  };
+  test.src=url;
 }
 
 function openBackground(){
@@ -540,6 +548,7 @@ function openBackground(){
     </div>
     <div class="bg-hint">Herhangi bir görsel bağlantısını arkaplan olarak ayarlayabilirsiniz.</div>
     <div class="bg-preview">Önizleme burada görünecek</div>
+    <div class="bg-error"></div>
     <div class="bg-hint">Hazır arkaplanlar:</div>
     <div class="bg-swatches"></div>
     <div class="bg-actions">
@@ -551,8 +560,10 @@ function openBackground(){
   const urlInput=win.querySelector('.bg-url');
   const preview=win.querySelector('.bg-preview');
   const swatchWrap=win.querySelector('.bg-swatches');
+  const errorBox=win.querySelector('.bg-error');
 
   function setPreview(url){
+    errorBox.textContent='';
     if(url){
       preview.style.backgroundImage=`url("${url}")`;
       preview.textContent='';
@@ -575,7 +586,7 @@ function openBackground(){
     sw.addEventListener('click',()=>{
       urlInput.value=url;
       setPreview(url);
-      applyWallpaper(url);
+      applyWallpaper(url,()=>{ errorBox.textContent='Görsel yüklenemedi.'; });
     });
     swatchWrap.appendChild(sw);
   });
@@ -584,7 +595,7 @@ function openBackground(){
     const url=urlInput.value.trim();
     if(!url) return;
     setPreview(url);
-    applyWallpaper(url);
+    applyWallpaper(url,()=>{ errorBox.textContent="Görsel yüklenemedi. URL'nin doğrudan bir resim dosyasına (jpg/png/webp) işaret ettiğinden emin olun."; });
   });
 
   win.querySelector('.bg-reset').addEventListener('click',()=>{
@@ -594,19 +605,107 @@ function openBackground(){
   });
 }
 
-/* ---------- Browser app (DuckDuckGo) ---------- */
-const BROWSER_URL='https://duckduckgo.com/';
+/* ---------- Browser app (custom-built, DuckDuckGo powered) ---------- */
+const BROWSER_HOME='https://duckduckgo.com/';
+function ddgSearchUrl(query){
+  return 'https://duckduckgo.com/?q='+encodeURIComponent(query);
+}
+function normalizeUrl(input){
+  input=input.trim();
+  if(!input) return BROWSER_HOME;
+  const looksLikeUrl = /^https?:\/\//i.test(input) || /^[\w-]+(\.[\w-]+)+([/?#].*)?$/.test(input);
+  if(looksLikeUrl){
+    return /^https?:\/\//i.test(input) ? input : 'https://'+input;
+  }
+  return ddgSearchUrl(input);
+}
+
 function openBrowser(){
   const body=document.createElement('div');
-  body.className='devdex-wrap';
+  body.className='browser-wrap';
   body.innerHTML=`
-    <div class="devdex-bar">
-      <span>🔎</span>
-      <span class="devdex-url">${BROWSER_URL}</span>
+    <div class="browser-chrome">
+      <div class="browser-btn br-back" title="Geri">◀</div>
+      <div class="browser-btn br-fwd" title="İleri">▶</div>
+      <div class="browser-btn br-reload" title="Yenile">⟳</div>
+      <div class="browser-btn br-home" title="Ana Sayfa">⌂</div>
+      <input type="text" class="browser-address" placeholder="Ara veya adres yazın…" value="${BROWSER_HOME}">
+      <div class="btn browser-go">Git</div>
     </div>
-    <iframe class="devdex-frame" src="${BROWSER_URL}"></iframe>
+    <div class="browser-status">
+      <span class="br-status-text">Hazır</span>
+      <a class="br-newtab" href="${BROWSER_HOME}" target="_blank" rel="noopener">Yeni sekmede aç ↗</a>
+    </div>
+    <div class="browser-frame-wrap">
+      <iframe class="browser-frame" src="${BROWSER_HOME}"></iframe>
+      <div class="browser-blocked-note">
+        Bu site tarayıcı penceresi içinde görüntülenmeyi engelliyor olabilir.
+        <br>Yukarıdaki <b>“Yeni sekmede aç”</b> bağlantısını kullanabilirsiniz.
+      </div>
+    </div>
   `;
-  createWindow('browser','Tarayıcı',body,780,580);
+  const win=createWindow('browser','Tarayıcı',body,800,600);
+
+  const addressInput=win.querySelector('.browser-address');
+  const goBtn=win.querySelector('.browser-go');
+  const reloadBtn=win.querySelector('.br-reload');
+  const homeBtn=win.querySelector('.br-home');
+  const backBtn=win.querySelector('.br-back');
+  const fwdBtn=win.querySelector('.br-fwd');
+  const frame=win.querySelector('.browser-frame');
+  const newTabLink=win.querySelector('.br-newtab');
+  const statusText=win.querySelector('.br-status-text');
+  const blockedNote=win.querySelector('.browser-blocked-note');
+
+  const history=[BROWSER_HOME];
+  let historyIndex=0;
+  let loadTimer=null;
+
+  function navigate(url,pushHistory=true){
+    const target=normalizeUrl(url);
+    addressInput.value=target;
+    newTabLink.href=target;
+    statusText.textContent='Yükleniyor…';
+    blockedNote.classList.remove('show');
+    frame.src=target;
+    if(pushHistory){
+      history.splice(historyIndex+1);
+      history.push(target);
+      historyIndex=history.length-1;
+    }
+    clearTimeout(loadTimer);
+    loadTimer=setTimeout(()=>{
+      // If the frame never fires load (or loaded but is empty due to X-Frame-Options),
+      // gently surface the fallback hint.
+      try{
+        const doc=frame.contentDocument;
+        if(!doc || !doc.body || doc.body.innerHTML.trim()===''){
+          blockedNote.classList.add('show');
+          statusText.textContent='Site içerik göstermedi';
+        }
+      }catch(e){
+        // Cross-origin: can't inspect, assume it's fine and loaded.
+        statusText.textContent='Yüklendi';
+      }
+    },1800);
+  }
+
+  frame.addEventListener('load',()=>{
+    statusText.textContent='Yüklendi';
+  });
+
+  goBtn.addEventListener('click',()=>navigate(addressInput.value));
+  addressInput.addEventListener('keydown',e=>{
+    if(e.key==='Enter') navigate(addressInput.value);
+  });
+  reloadBtn.addEventListener('click',()=>navigate(addressInput.value,false));
+  homeBtn.addEventListener('click',()=>navigate(BROWSER_HOME));
+  backBtn.addEventListener('click',()=>{
+    if(historyIndex>0){ historyIndex--; navigate(history[historyIndex],false); }
+  });
+  fwdBtn.addEventListener('click',()=>{
+    if(historyIndex<history.length-1){ historyIndex++; navigate(history[historyIndex],false); }
+  });
 }
 
 /* ---------- Launchers ---------- */
