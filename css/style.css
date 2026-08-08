@@ -320,6 +320,77 @@ textarea.notepad-area{
 .file-row .fdel{color:#c0392b;cursor:pointer;font-size:14px;padding:0 4px;}
 .empty-note{color:var(--ink-soft);font-size:12.5px;padding:24px 4px;text-align:center;}
 
+/* ---------- Files: extra controls (type / location / breadcrumb) ---------- */
+.files-toolbar{flex-wrap:wrap;}
+.files-toolbar select{
+  background:rgba(255,255,255,0.8);
+  border:1px solid rgba(180,220,230,0.9);
+  color:var(--ink);padding:7px 8px;border-radius:8px;font-size:12px;
+  box-shadow:inset 0 1px 3px rgba(20,80,95,0.08);
+}
+.files-crumbs{
+  display:flex;align-items:center;gap:6px;
+  margin-bottom:10px;font-size:11.5px;color:var(--ink-soft);flex-wrap:wrap;
+}
+.files-crumbs .crumb{
+  cursor:pointer;padding:3px 9px;border-radius:7px;
+  background:rgba(255,255,255,0.5);border:1px solid rgba(255,255,255,0.7);
+  font-weight:600;
+}
+.files-crumbs .crumb:hover{background:rgba(255,255,255,0.85);}
+.files-crumbs .sep{color:var(--ink-soft);opacity:.6;}
+
+.file-row.folder .fname::before{content:"";}
+.file-row .ftype-icon{font-size:15px;}
+.file-row .floc{
+  font-size:9.5px;color:var(--aqua-deep);
+  background:rgba(180,230,240,0.5);
+  padding:2px 7px;border-radius:6px;font-weight:700;
+}
+
+/* location choice modal-ish inline row */
+.loc-choice{
+  display:flex;gap:8px;align-items:center;margin-bottom:10px;
+  font-size:11.5px;color:var(--ink-soft);
+}
+.loc-choice label{
+  display:flex;align-items:center;gap:5px;
+  background:rgba(255,255,255,0.55);
+  border:1px solid rgba(255,255,255,0.75);
+  padding:5px 10px;border-radius:8px;cursor:pointer;
+}
+.loc-choice input{accent-color:var(--aqua-deep);}
+
+/* ---------- Desktop file/folder icons ---------- */
+.icon.user-file .glyph, .icon.user-folder .glyph{
+  background:linear-gradient(160deg, rgba(255,255,255,0.95), rgba(200,235,245,0.6));
+}
+.icon .fdel-desktop{
+  position:absolute;top:2px;right:8px;
+  font-size:10px;color:#c0392b;cursor:pointer;
+  opacity:0;transition:opacity .12s;
+}
+.icon{position:relative;}
+.icon:hover .fdel-desktop{opacity:1;}
+
+/* ---------- Devdex iframe ---------- */
+.win[data-app="devdex"] .win-body{padding:10px;}
+.devdex-wrap{width:100%;height:100%;display:flex;flex-direction:column;gap:8px;}
+.devdex-bar{
+  display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ink-soft);
+}
+.devdex-bar .devdex-url{
+  flex:1;background:rgba(255,255,255,0.7);
+  border:1px solid rgba(180,220,230,0.9);
+  padding:5px 10px;border-radius:7px;font-size:11px;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.devdex-frame{
+  flex:1;width:100%;border:1px solid rgba(180,220,230,0.9);
+  border-radius:10px;background:#fff;
+  box-shadow:inset 0 2px 6px rgba(20,80,95,0.08);
+}
+
 ::-webkit-scrollbar{width:10px;height:10px;}
 ::-webkit-scrollbar-thumb{background:rgba(120,180,195,0.5);border-radius:6px;}
 ::-webkit-scrollbar-track{background:transparent;}

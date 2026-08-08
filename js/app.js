@@ -136,28 +136,110 @@ function createWindow(app,title,contentEl,w,h){
   return win;
 }
 
-/* ---------- In-memory file store (per session) ---------- */
-const fileStore=[];
+/* ---------- In-memory file system (per session) ----------
+   node: {id, name, type:'file'|'folder', ext, content, created,
+          parent: id|null, location:'files'|'desktop'}
+------------------------------------------------------------ */
+let nodeSeq=1;
+const nodes=[]; // flat list of all files/folders
+let currentFolder=null; // id of folder currently open in Files app (null = root)
+
+function makeId(){ return 'n'+(nodeSeq++); }
+
+function addNode(node){
+  node.id=makeId();
+  node.created=new Date();
+  nodes.push(node);
+  return node;
+}
+
+function childrenOf(folderId,location){
+  return nodes.filter(n=>n.parent===folderId && (location?n.location===location:true));
+}
+
+function pathTo(folderId){
+  const path=[];
+  let cur=folderId;
+  while(cur){
+    const f=nodes.find(n=>n.id===cur);
+    if(!f) break;
+    path.unshift(f);
+    cur=f.parent;
+  }
+  return path;
+}
+
+function extIcon(ext){
+  if(ext==='html') return '🌐';
+  if(ext==='txt') return '📄';
+  return '📄';
+}
 
 /* ---------- Notepad app ---------- */
-function openNotepad(prefillName,prefillContent){
+function openNotepad(node){
   const body=document.createElement('div');
   body.style.height='100%';
+  const startName = node ? node.name : 'yeni-not.txt';
+  const startContent = node ? node.content : '';
+  const startType = node ? node.ext : 'txt';
+
   body.innerHTML=`
     <div class="notepad-toolbar">
-      <input type="text" class="np-name" placeholder="dosya-adi.txt" value="${prefillName||'yeni-not.txt'}">
+      <input type="text" class="np-name" placeholder="dosya-adi" value="${startName.replace(/\.(txt|html)$/,'')}">
+      <select class="np-type">
+        <option value="txt" ${startType==='txt'?'selected':''}>.txt (Metin)</option>
+        <option value="html" ${startType==='html'?'selected':''}>.html (HTML)</option>
+      </select>
       <div class="btn np-save">Kaydet</div>
+      ${startType==='html'?'<div class="btn np-preview">Önizle</div>':''}
     </div>
-    <textarea class="notepad-area" placeholder="Yazmaya başlayın...">${prefillContent||''}</textarea>
+    <div class="loc-choice np-loc" ${node?'style="display:none"':''}>
+      Nereye kaydedilsin?
+      <label><input type="radio" name="np-location" value="files" checked> Dosyalar</label>
+      <label><input type="radio" name="np-location" value="desktop"> Ana Sayfa (Masaüstü)</label>
+    </div>
+    <textarea class="notepad-area" placeholder="Yazmaya başlayın...">${startContent}</textarea>
   `;
-  const win=createWindow('notepad','Not Defteri',body,460,340);
+  const win=createWindow('notepad-'+(node?node.id:'new'),'Not Defteri',body,480,380);
+
+  const typeSelect=win.querySelector('.np-type');
+  function refreshPreviewBtn(){
+    let pv=win.querySelector('.np-preview');
+    if(typeSelect.value==='html' && !pv){
+      pv=document.createElement('div');
+      pv.className='btn np-preview';
+      pv.textContent='Önizle';
+      win.querySelector('.notepad-toolbar').appendChild(pv);
+      pv.addEventListener('click',()=>{
+        const html=win.querySelector('.notepad-area').value;
+        const w=window.open('','_blank');
+        w.document.write(html);
+        w.document.close();
+      });
+    } else if(typeSelect.value!=='html' && pv){
+      pv.remove();
+    }
+  }
+  typeSelect.addEventListener('change',refreshPreviewBtn);
+  refreshPreviewBtn();
+
   win.querySelector('.np-save').addEventListener('click',()=>{
-    const name=win.querySelector('.np-name').value.trim()||'isimsiz.txt';
+    let name=win.querySelector('.np-name').value.trim()||'isimsiz';
+    const ext=win.querySelector('.np-type').value;
+    name=name.replace(/\.(txt|html)$/,'')+'.'+ext;
     const content=win.querySelector('.notepad-area').value;
-    const existing=fileStore.find(f=>f.name===name);
-    if(existing){ existing.content=content; }
-    else{ fileStore.push({name,content,created:new Date()}); }
+
+    if(node){
+      node.name=name; node.ext=ext; node.content=content;
+    } else {
+      const locRadio=win.querySelector('input[name="np-location"]:checked');
+      const location=locRadio?locRadio.value:'files';
+      node=addNode({name,ext,content,type:'file',parent: location==='files'?currentFolder:null, location});
+      const locRow=win.querySelector('.np-loc');
+      if(locRow) locRow.style.display='none';
+    }
     renderFiles();
+    renderDesktopIcons();
     flashSave(win.querySelector('.np-save'));
   });
 }
@@ -230,54 +312,175 @@ function openFiles(){
   const body=document.createElement('div');
   body.style.height='100%';
   body.innerHTML=`
+    <div class="files-crumbs"></div>
     <div class="files-toolbar">
-      <input type="text" class="new-file-name" placeholder="yeni-dosya.txt">
+      <input type="text" class="new-file-name" placeholder="isim">
+      <select class="new-file-type">
+        <option value="folder">📁 Klasör</option>
+        <option value="txt">📄 .txt</option>
+        <option value="html">🌐 .html</option>
+      </select>
       <div class="btn new-file-btn">+ Oluştur</div>
+    </div>
+    <div class="loc-choice new-file-loc">
+      Nereye kaydedilsin?
+      <label><input type="radio" name="ff-location" value="files" checked> Dosyalar</label>
+      <label><input type="radio" name="ff-location" value="desktop"> Ana Sayfa (Masaüstü)</label>
     </div>
     <div class="file-list"></div>
   `;
-  const win=createWindow('files','Dosyalar',body,440,360);
+  const win=createWindow('files','Dosyalar',body,460,420);
+
   win.querySelector('.new-file-btn').addEventListener('click',()=>{
     const input=win.querySelector('.new-file-name');
     let name=input.value.trim();
+    const type=win.querySelector('.new-file-type').value;
+    const location=win.querySelector('input[name="ff-location"]:checked').value;
     if(!name) return;
-    if(!name.includes('.')) name+='.txt';
-    if(fileStore.some(f=>f.name===name)){ alert('Bu isimde bir dosya zaten var: '+name); return; }
-    fileStore.push({name,content:'',created:new Date()});
+
+    if(type==='folder'){
+      if(childrenOf(currentFolder).some(n=>n.name===name && n.type==='folder')){
+        alert('Bu isimde bir klasör zaten var: '+name); return;
+      }
+      addNode({name,type:'folder',parent: location==='files'?currentFolder:null, location});
+    } else {
+      const fullName=name.replace(/\.(txt|html)$/,'')+'.'+type;
+      if(childrenOf(currentFolder).some(n=>n.name===fullName && n.type==='file')){
+        alert('Bu isimde bir dosya zaten var: '+fullName); return;
+      }
+      addNode({name:fullName, ext:type, content: type==='html' ? '<!DOCTYPE html>\n<html>\n<head><title>Yeni Sayfa</title></head>\n<body>\n  \n</body>\n</html>' : '', type:'file', parent: location==='files'?currentFolder:null, location});
+    }
     input.value='';
     renderFiles();
+    renderDesktopIcons();
   });
+
   renderFiles();
+}
+
+function crumbHtml(){
+  const path=pathTo(currentFolder);
+  let html='<span class="crumb" data-nav="root">🗂️ Dosyalar</span>';
+  path.forEach(f=>{
+    html+=`<span class="sep">›</span><span class="crumb" data-nav="${f.id}">${f.name}</span>`;
+  });
+  return html;
 }
 
 function renderFiles(){
   const list=document.querySelector('.file-list');
+  const crumbs=document.querySelector('.files-crumbs');
   if(!list) return;
-  if(fileStore.length===0){
-    list.innerHTML='<div class="empty-note">Henüz dosya yok. Yukarıdan yeni bir dosya oluşturun.</div>';
+
+  if(crumbs){
+    crumbs.innerHTML=crumbHtml();
+    crumbs.querySelectorAll('.crumb').forEach(c=>{
+      c.addEventListener('click',()=>{
+        currentFolder = c.dataset.nav==='root' ? null : c.dataset.nav;
+        renderFiles();
+      });
+    });
+  }
+
+  const items=childrenOf(currentFolder,'files');
+  if(items.length===0){
+    list.innerHTML='<div class="empty-note">Bu klasör boş. Yukarıdan yeni dosya veya klasör oluşturun.</div>';
     return;
   }
   list.innerHTML='';
-  fileStore.slice().sort((a,b)=>b.created-a.created).forEach(f=>{
+  items.slice().sort((a,b)=>{
+    if(a.type!==b.type) return a.type==='folder'?-1:1;
+    return b.created-a.created;
+  }).forEach(n=>{
     const row=document.createElement('div');
-    row.className='file-row';
+    row.className='file-row'+(n.type==='folder'?' folder':'');
+    const icon = n.type==='folder' ? '📁' : extIcon(n.ext);
     row.innerHTML=`
-      <span>📄</span>
-      <span class="fname">${f.name}</span>
-      <span class="fmeta">${f.created.toLocaleTimeString('tr-TR')}</span>
+      <span class="ftype-icon">${icon}</span>
+      <span class="fname">${n.name}</span>
+      <span class="fmeta">${n.created.toLocaleTimeString('tr-TR')}</span>
       <span class="fdel">✕</span>
     `;
     row.addEventListener('click',(e)=>{
       if(e.target.classList.contains('fdel')){
-        const idx=fileStore.indexOf(f);
-        fileStore.splice(idx,1);
+        removeNode(n);
         renderFiles();
+        renderDesktopIcons();
         return;
       }
-      openNotepad(f.name,f.content);
+      if(n.type==='folder'){
+        currentFolder=n.id;
+        renderFiles();
+      } else {
+        openNotepad(n);
+      }
     });
     list.appendChild(row);
   });
+}
+
+function removeNode(n){
+  // remove node and any descendants
+  const toRemove=new Set([n.id]);
+  let changed=true;
+  while(changed){
+    changed=false;
+    nodes.forEach(x=>{
+      if(x.parent && toRemove.has(x.parent) && !toRemove.has(x.id)){
+        toRemove.add(x.id); changed=true;
+      }
+    });
+  }
+  for(let i=nodes.length-1;i>=0;i--){
+    if(toRemove.has(nodes[i].id)) nodes.splice(i,1);
+  }
+}
+
+/* ---------- Desktop icons for user-created files/folders ---------- */
+function renderDesktopIcons(){
+  document.querySelectorAll('.icon.user-file, .icon.user-folder').forEach(el=>el.remove());
+  const desktop=document.getElementById('desktop');
+  const items=childrenOf(null,'desktop');
+  items.forEach(n=>{
+    const icon=document.createElement('div');
+    icon.className='icon '+(n.type==='folder'?'user-folder':'user-file');
+    const glyph = n.type==='folder' ? '📁' : extIcon(n.ext);
+    icon.innerHTML=`
+      <span class="fdel-desktop">✕</span>
+      <div class="glyph">${glyph}</div>
+      <div class="label">${n.name}</div>
+    `;
+    icon.addEventListener('click',(e)=>{
+      if(e.target.classList.contains('fdel-desktop')){
+        removeNode(n);
+        renderDesktopIcons();
+        renderFiles();
+        return;
+      }
+      if(n.type==='folder'){
+        currentFolder=n.id;
+        openFiles();
+      } else {
+        openNotepad(n);
+      }
+    });
+    desktop.appendChild(icon);
+  });
+}
+
+/* ---------- Devdex app (external site in iframe) ---------- */
+const DEVDEX_URL='https://mazda984.github.io/devdex2.9/';
+function openDevdex(){
+  const body=document.createElement('div');
+  body.className='devdex-wrap';
+  body.innerHTML=`
+    <div class="devdex-bar">
+      <span>🌐</span>
+      <span class="devdex-url">${DEVDEX_URL}</span>
+    </div>
+    <iframe class="devdex-frame" src="${DEVDEX_URL}"></iframe>
+  `;
+  createWindow('devdex','Devdex',body,760,560);
 }
 
 /* ---------- Launchers ---------- */
@@ -285,6 +488,7 @@ function launch(app){
   if(app==='notepad') openNotepad();
   else if(app==='calc') openCalc();
   else if(app==='files') openFiles();
+  else if(app==='devdex') openDevdex();
 }
 document.querySelectorAll('[data-app]').forEach(el=>{
   el.addEventListener('click',()=>launch(el.dataset.app));
@@ -293,3 +497,4 @@ document.querySelectorAll('[data-app]').forEach(el=>{
 
 /* Open Files by default */
 openFiles();
+renderDesktopIcons();
