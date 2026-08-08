@@ -191,7 +191,6 @@ function openNotepad(node){
         <option value="html" ${startType==='html'?'selected':''}>.html (HTML)</option>
       </select>
       <div class="btn np-save">Kaydet</div>
-      ${startType==='html'?'<div class="btn np-preview">Önizle</div>':''}
     </div>
     <div class="loc-choice np-loc" ${node?'style="display:none"':''}>
       Nereye kaydedilsin?
@@ -203,25 +202,6 @@ function openNotepad(node){
   const win=createWindow('notepad-'+(node?node.id:'new'),'Not Defteri',body,480,380);
 
   const typeSelect=win.querySelector('.np-type');
-  function refreshPreviewBtn(){
-    let pv=win.querySelector('.np-preview');
-    if(typeSelect.value==='html' && !pv){
-      pv=document.createElement('div');
-      pv.className='btn np-preview';
-      pv.textContent='Önizle';
-      win.querySelector('.notepad-toolbar').appendChild(pv);
-      pv.addEventListener('click',()=>{
-        const html=win.querySelector('.notepad-area').value;
-        const w=window.open('','_blank');
-        w.document.write(html);
-        w.document.close();
-      });
-    } else if(typeSelect.value!=='html' && pv){
-      pv.remove();
-    }
-  }
-  typeSelect.addEventListener('change',refreshPreviewBtn);
-  refreshPreviewBtn();
 
   win.querySelector('.np-save').addEventListener('click',()=>{
     let name=win.querySelector('.np-name').value.trim()||'isimsiz';
