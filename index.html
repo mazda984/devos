@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<title>DeVoS</title>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<div id="bg-fx">
+  <div class="bubble b1"></div>
+  <div class="bubble b2"></div>
+  <div class="bubble b3"></div>
+  <div class="bubble b4"></div>
+  <div class="bubble b5"></div>
+</div>
+
+<div id="sidebar">
+  <div id="brand-plate">
+    <div id="brand">DeVoS</div>
+    <div id="brand-sub">system 1.0 &middot; aero edition</div>
+  </div>
+
+  <div id="clock-panel">
+    <div id="time">--:--:--</div>
+    <div id="date">-</div>
+    <div id="uptime-row">
+      <span class="led"></span> çalışma süresi <b id="uptime">00:00:00</b>
+    </div>
+  </div>
+
+  <div id="navlist">
+    <div class="navitem" data-app="files"><span class="navicon">🗂️</span> Dosyalar</div>
+    <div class="navitem" data-app="notepad"><span class="navicon">📝</span> Not Defteri</div>
+    <div class="navitem" data-app="calc"><span class="navicon">🧮</span> Hesap Makinesi</div>
+  </div>
+
+  <div id="sidebar-footer">
+    <div class="glass-strip">DeVoS Emulator</div>
+  </div>
+</div>
+
+<div id="desktop">
+  <div class="icon" data-app="files">
+    <div class="glyph">🗂️</div>
+    <div class="label">Dosyalar</div>
+  </div>
+  <div class="icon" data-app="notepad">
+    <div class="glyph">📝</div>
+    <div class="label">Not Defteri</div>
+  </div>
+  <div class="icon" data-app="calc">
+    <div class="glyph">🧮</div>
+    <div class="label">Hesap Mak.</div>
+  </div>
+</div>
+
+<div id="taskbar">
+  <div id="start-orb">DeVoS</div>
+  <div id="task-chips"></div>
+</div>
+
+<script src="js/app.js"></script>
+</body>
+</html>
