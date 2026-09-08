@@ -147,10 +147,14 @@ function createWindow(app,title,contentEl,w,h){
   const win=document.createElement('div');
   win.className='win';
   win.dataset.app=app;
-  win.style.width=(w||420)+'px';
-  win.style.height=(h||320)+'px';
-  win.style.left=(280+Object.keys(openWindows).length*28)+'px';
-  win.style.top=(50+Object.keys(openWindows).length*24)+'px';
+  const winW=w||420, winH=h||320;
+  win.style.width=winW+'px';
+  win.style.height=winH+'px';
+  const offset=Object.keys(openWindows).length*28;
+  const maxLeft=Math.max(10, window.innerWidth-winW-16);
+  const maxTop=Math.max(10, window.innerHeight-winH-64);
+  win.style.left=Math.min(280+offset,maxLeft)+'px';
+  win.style.top=Math.min(50+offset,maxTop)+'px';
 
   win.innerHTML=`
     <div class="win-head">
@@ -875,9 +879,30 @@ function openTTube(){
       <span class="devdex-url">${TTUBE_URL}</span>
       <a class="br-newtab" href="${TTUBE_URL}" target="_blank" rel="noopener">Yeni sekmede aç ↗</a>
     </div>
-    <iframe class="devdex-frame" src="${TTUBE_URL}"></iframe>
+    <div class="devdex-frame-wrap">
+      <iframe class="devdex-frame" src="${TTUBE_URL}"></iframe>
+      <div class="browser-blocked-note ttube-note">
+        TTube bu pencere içinde görüntülenemiyor olabilir (site bunu engelliyor olabilir).
+        <br>Yukarıdaki <b>“Yeni sekmede aç”</b> bağlantısını kullanın.
+      </div>
+    </div>
   `;
-  createWindow('ttube','TTube',body,780,600);
+  const win=createWindow('ttube','TTube',body,780,600);
+  const frame=win.querySelector('.devdex-frame');
+  const note=win.querySelector('.ttube-note');
+  const timer=setTimeout(()=>{
+    try{
+      const doc=frame.contentDocument;
+      if(!doc || !doc.body || doc.body.innerHTML.trim()===''){
+        note.classList.add('show');
+      }
+    }catch(e){
+      // cross-origin load succeeded; can't inspect but that's fine
+    }
+  },2200);
+  frame.addEventListener('load',()=>{
+    // give it a brief moment then re-check emptiness for same-origin cases
+  });
 }
 
 /* ---------- Start Menu ---------- */
@@ -934,14 +959,19 @@ buildStartMenu();
 
 /* ---------- Launchers ---------- */
 function launch(app){
-  if(app==='notepad') openNotepad();
-  else if(app==='calc') openCalc();
-  else if(app==='files') openFiles();
-  else if(app==='devdex') openDevdex();
-  else if(app==='background') openBackground();
-  else if(app==='browser') openBrowser();
-  else if(app==='paint') openPaint();
-  else if(app==='ttube') openTTube();
+  try{
+    if(app==='notepad') openNotepad();
+    else if(app==='calc') openCalc();
+    else if(app==='files') openFiles();
+    else if(app==='devdex') openDevdex();
+    else if(app==='background') openBackground();
+    else if(app==='browser') openBrowser();
+    else if(app==='paint') openPaint();
+    else if(app==='ttube') openTTube();
+  }catch(err){
+    console.error('DeVoS uygulama açma hatası ('+app+'):',err);
+    alert('Uygulama açılırken bir hata oluştu: '+app+'\n'+(err && err.message ? err.message : err));
+  }
 }
 document.querySelectorAll('[data-app]').forEach(el=>{
   el.addEventListener('click',()=>{ SoundFX.click(); launch(el.dataset.app); });
