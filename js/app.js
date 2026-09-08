@@ -3,8 +3,45 @@
    Pencere yönetimi, saat, ve uygulamalar (Notepad / Calc / Files)
    =========================================================== */
 
+/* ---------- System sounds (synthesized, no external files) ---------- */
+const SoundFX=(()=>{
+  let ctx=null;
+  function getCtx(){
+    if(!ctx){
+      try{ ctx=new (window.AudioContext||window.webkitAudioContext)(); }catch(e){ ctx=null; }
+    }
+    return ctx;
+  }
+  function tone(freq,start,duration,type='sine',vol=0.14){
+    const ac=getCtx();
+    if(!ac) return;
+    const osc=ac.createOscillator();
+    const gain=ac.createGain();
+    osc.type=type;
+    osc.frequency.value=freq;
+    gain.gain.setValueAtTime(0,ac.currentTime+start);
+    gain.gain.linearRampToValueAtTime(vol,ac.currentTime+start+0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+start+duration);
+    osc.connect(gain).connect(ac.destination);
+    osc.start(ac.currentTime+start);
+    osc.stop(ac.currentTime+start+duration+0.02);
+  }
+  return{
+    boot(){ tone(392,0,0.18); tone(523.25,0.14,0.22); tone(659.25,0.30,0.35); },
+    open(){ tone(587.33,0,0.09); tone(880,0.06,0.13); },
+    close(){ tone(660,0,0.08); tone(440,0.06,0.12); },
+    click(){ tone(740,0,0.06,'triangle',0.09); },
+    error(){ tone(220,0,0.10,'square',0.08); tone(180,0.09,0.14,'square',0.08); },
+    startmenu(){ tone(494,0,0.07); tone(659.25,0.05,0.11); },
+    notify(){ tone(880,0,0.07); tone(1046.5,0.07,0.12); }
+  };
+})();
+// Unlock audio context on first user gesture (browser autoplay policies)
+window.addEventListener('pointerdown',()=>{ SoundFX; },{once:true});
+
 /* ---------- Boot screen ---------- */
 window.addEventListener('load',()=>{
+  setTimeout(()=>SoundFX.boot(),150);
   setTimeout(()=>{
     const boot=document.getElementById('boot-screen');
     if(boot) boot.classList.add('hidden');
@@ -27,6 +64,10 @@ function tick(){
   const up=Math.floor((Date.now()-bootTime)/1000);
   const h=Math.floor(up/3600), m=Math.floor((up%3600)/60), s=up%60;
   uptimeEl.textContent=`${pad(h)}:${pad(m)}:${pad(s)}`;
+  const smClock=document.getElementById('start-clock');
+  const smDate=document.getElementById('start-date');
+  if(smClock) smClock.textContent=timeEl.textContent;
+  if(smDate) smDate.textContent=`${now.getDate()} ${months[now.getMonth()]}`;
 }
 tick();
 setInterval(tick,1000);
@@ -126,11 +167,13 @@ function createWindow(app,title,contentEl,w,h){
   document.body.appendChild(win);
 
   win.querySelector('.close').addEventListener('click',()=>{
+    SoundFX.close();
     win.remove();
     delete openWindows[app];
     removeTaskChip(app);
   });
   win.querySelector('.min').addEventListener('click',()=>{
+    SoundFX.click();
     win.style.display='none';
   });
 
@@ -141,6 +184,7 @@ function createWindow(app,title,contentEl,w,h){
 
   openWindows[app]=win;
   addTaskChip(app,title);
+  SoundFX.open();
   return win;
 }
 
@@ -273,6 +317,7 @@ function openNotepad(node){
 }
 
 function flashSave(btn){
+  SoundFX.notify();
   const original=btn.textContent;
   btn.textContent='Kaydedildi ✓';
   setTimeout(()=>btn.textContent=original,1000);
@@ -317,6 +362,7 @@ function openCalc(){
   function render(){ screen.textContent = expr===''?'0':expr; }
   win.querySelectorAll('.calc-grid button').forEach(btn=>{
     btn.addEventListener('click',()=>{
+      SoundFX.click();
       const k=btn.dataset.k;
       if(k==='C'){ expr=''; }
       else if(k==='back'){ expr=expr.slice(0,-1); }
@@ -325,7 +371,7 @@ function openCalc(){
           if(!/^[0-9+\-*/(). ]+$/.test(expr)) throw new Error('geçersiz');
           const result=Function('"use strict";return ('+expr+')')();
           expr=String(Math.round(result*1e10)/1e10);
-        }catch(e){ expr='Hata'; }
+        }catch(e){ expr='Hata'; SoundFX.error(); }
       } else {
         expr = (expr==='Hata') ? k : expr+k;
       }
@@ -708,6 +754,184 @@ function openBrowser(){
   });
 }
 
+/* ---------- Paint app ---------- */
+function openPaint(){
+  const body=document.createElement('div');
+  body.className='paint-wrap';
+  const colors=['#274248','#e6604f','#e6a35e','#f4d35e','#3fae6a','#2fb6c9','#3f7ae6','#a15ee6','#ffffff'];
+  body.innerHTML=`
+    <div class="paint-toolbar">
+      <div class="paint-colors">
+        ${colors.map((c,i)=>`<div class="paint-swatch${i===0?' selected':''}" style="background:${c}" data-color="${c}"></div>`).join('')}
+      </div>
+      <input type="color" class="paint-custom-color" value="#274248" title="Özel renk">
+      <span style="font-size:10.5px;color:var(--ink-soft);">Kalınlık</span>
+      <input type="range" class="paint-size" min="1" max="40" value="4">
+      <div class="paint-tool-btn ptool active" data-tool="pen">✏️ Kalem</div>
+      <div class="paint-tool-btn ptool" data-tool="eraser">🧽 Silgi</div>
+      <div class="paint-tool-btn" id="paint-clear">🗑️ Temizle</div>
+      <div class="btn" id="paint-save">Kaydet</div>
+    </div>
+    <div class="paint-canvas-wrap">
+      <canvas class="paint-canvas"></canvas>
+    </div>
+  `;
+  const win=createWindow('paint','Paint',body,620,480);
+  const canvas=win.querySelector('.paint-canvas');
+  const ctx2d=canvas.getContext('2d');
+
+  function resizeCanvas(){
+    const rect=canvas.parentElement.getBoundingClientRect();
+    const prev=ctx2d.getImageData ? canvas.toDataURL() : null;
+    canvas.width=rect.width;
+    canvas.height=rect.height;
+    ctx2d.fillStyle='#ffffff';
+    ctx2d.fillRect(0,0,canvas.width,canvas.height);
+    if(prev){
+      const img=new Image();
+      img.onload=()=>ctx2d.drawImage(img,0,0);
+      img.src=prev;
+    }
+  }
+  resizeCanvas();
+  new ResizeObserver(resizeCanvas).observe(canvas.parentElement);
+
+  let color='#274248';
+  let size=4;
+  let tool='pen';
+  let drawing=false;
+  let lastX=0,lastY=0;
+
+  win.querySelectorAll('.paint-swatch').forEach(sw=>{
+    sw.addEventListener('click',()=>{
+      win.querySelectorAll('.paint-swatch').forEach(s=>s.classList.remove('selected'));
+      sw.classList.add('selected');
+      color=sw.dataset.color;
+    });
+  });
+  win.querySelector('.paint-custom-color').addEventListener('input',e=>{
+    color=e.target.value;
+    win.querySelectorAll('.paint-swatch').forEach(s=>s.classList.remove('selected'));
+  });
+  win.querySelector('.paint-size').addEventListener('input',e=>{ size=+e.target.value; });
+  win.querySelectorAll('.ptool').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      win.querySelectorAll('.ptool').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      tool=btn.dataset.tool;
+    });
+  });
+  win.querySelector('#paint-clear').addEventListener('click',()=>{
+    ctx2d.fillStyle='#ffffff';
+    ctx2d.fillRect(0,0,canvas.width,canvas.height);
+    SoundFX.click();
+  });
+  win.querySelector('#paint-save').addEventListener('click',()=>{
+    const dataUrl=canvas.toDataURL('image/png');
+    const name='cizim-'+Date.now()+'.png';
+    const a=document.createElement('a');
+    a.href=dataUrl; a.download=name;
+    a.click();
+    SoundFX.notify();
+  });
+
+  function pos(e){
+    const rect=canvas.getBoundingClientRect();
+    return {x:(e.clientX-rect.left), y:(e.clientY-rect.top)};
+  }
+  function startDraw(e){
+    drawing=true;
+    const p=pos(e);
+    lastX=p.x; lastY=p.y;
+  }
+  function draw(e){
+    if(!drawing) return;
+    const p=pos(e);
+    ctx2d.strokeStyle = tool==='eraser' ? '#ffffff' : color;
+    ctx2d.lineWidth = tool==='eraser' ? size*3 : size;
+    ctx2d.lineCap='round';
+    ctx2d.lineJoin='round';
+    ctx2d.beginPath();
+    ctx2d.moveTo(lastX,lastY);
+    ctx2d.lineTo(p.x,p.y);
+    ctx2d.stroke();
+    lastX=p.x; lastY=p.y;
+  }
+  function endDraw(){ drawing=false; }
+
+  canvas.addEventListener('mousedown',startDraw);
+  canvas.addEventListener('mousemove',draw);
+  window.addEventListener('mouseup',endDraw);
+}
+
+/* ---------- TTube app (social media, iframe) ---------- */
+const TTUBE_URL='https://medcell.tr/ttube';
+function openTTube(){
+  const body=document.createElement('div');
+  body.className='devdex-wrap';
+  body.innerHTML=`
+    <div class="devdex-bar">
+      <span>📺</span>
+      <span class="devdex-url">${TTUBE_URL}</span>
+      <a class="br-newtab" href="${TTUBE_URL}" target="_blank" rel="noopener">Yeni sekmede aç ↗</a>
+    </div>
+    <iframe class="devdex-frame" src="${TTUBE_URL}"></iframe>
+  `;
+  createWindow('ttube','TTube',body,780,600);
+}
+
+/* ---------- Start Menu ---------- */
+const APP_REGISTRY=[
+  {app:'files',icon:'🗂️',label:'Dosyalar'},
+  {app:'notepad',icon:'📝',label:'Not Defteri'},
+  {app:'calc',icon:'🧮',label:'Hesap Mak.'},
+  {app:'devdex',icon:'🌐',label:'Devdex'},
+  {app:'background',icon:'🖼️',label:'Arkaplan'},
+  {app:'browser',icon:'🔎',label:'Tarayıcı'},
+  {app:'paint',icon:'🎨',label:'Paint'},
+  {app:'ttube',icon:'📺',label:'TTube'}
+];
+
+function buildStartMenu(){
+  const wrap=document.getElementById('start-apps');
+  wrap.innerHTML='';
+  APP_REGISTRY.forEach(a=>{
+    const item=document.createElement('div');
+    item.className='start-app-item';
+    item.innerHTML=`<div class="sai-glyph">${a.icon}</div><div class="sai-label">${a.label}</div>`;
+    item.addEventListener('click',()=>{
+      SoundFX.click();
+      launch(a.app);
+      closeStartMenu();
+    });
+    wrap.appendChild(item);
+  });
+}
+
+function toggleStartMenu(){
+  const menu=document.getElementById('start-menu');
+  const isOpen=menu.classList.contains('open');
+  if(isOpen){ closeStartMenu(); }
+  else{
+    menu.classList.add('open');
+    SoundFX.startmenu();
+  }
+}
+function closeStartMenu(){
+  document.getElementById('start-menu').classList.remove('open');
+}
+document.getElementById('start-orb').addEventListener('click',(e)=>{
+  e.stopPropagation();
+  toggleStartMenu();
+});
+document.addEventListener('click',(e)=>{
+  const menu=document.getElementById('start-menu');
+  if(menu.classList.contains('open') && !menu.contains(e.target) && e.target.id!=='start-orb'){
+    closeStartMenu();
+  }
+});
+buildStartMenu();
+
 /* ---------- Launchers ---------- */
 function launch(app){
   if(app==='notepad') openNotepad();
@@ -716,9 +940,11 @@ function launch(app){
   else if(app==='devdex') openDevdex();
   else if(app==='background') openBackground();
   else if(app==='browser') openBrowser();
+  else if(app==='paint') openPaint();
+  else if(app==='ttube') openTTube();
 }
 document.querySelectorAll('[data-app]').forEach(el=>{
-  el.addEventListener('click',()=>launch(el.dataset.app));
+  el.addEventListener('click',()=>{ SoundFX.click(); launch(el.dataset.app); });
   el.addEventListener('dblclick',()=>launch(el.dataset.app));
 });
 
